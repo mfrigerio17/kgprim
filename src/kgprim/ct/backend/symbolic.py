@@ -1,4 +1,7 @@
 import logging
+from decimal import Decimal
+from numbers import Real
+
 import numpy
 import sympy as sym
 
@@ -21,12 +24,14 @@ class SymbolicMixin:
     def matrix_repr(self, ct):
         mx = self.identity()
         for p in ct.primitives :
-            if isinstance(p.amount, float) :
-                mx = mx @ self.matrix[p.kind](p.axis, p.polarity, p.amount)
+            if isinstance(p.amount, numeric_argument.Expression) :
+                amount = p.amount.expr
+            elif isinstance(p.amount, (Real, Decimal)) and not isinstance(p.amount, bool) :
+                # Preserve exact integers and fractions before applying the polarity.
+                amount = sym.sympify(p.amount, strict=True)
             else:
-                if not isinstance(p.amount, numeric_argument.Expression) :
-                    raise RuntimeError("Unknown type for the 'amount' attribute of a primitive transform of '{0}'".format(str(ct)))
-                mx = mx @ self.matrix[p.kind](p.axis, p.polarity, p.amount.expr)
+                raise RuntimeError("Unknown type for the 'amount' attribute of a primitive transform of '{0}'".format(str(ct)))
+            mx = mx @ self.matrix[p.kind](p.axis, p.polarity, amount)
         return MyMx(ct, mx)
 
 

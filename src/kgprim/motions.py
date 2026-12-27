@@ -19,6 +19,7 @@ motion objects.
 '''
 
 from enum import Enum
+from numbers import Integral
 from kgprim.core import Frame
 from kgprim.core import Pose
 
@@ -47,7 +48,9 @@ class MotionStep:
         self.amount = amount
 
     def __neg__(self):
-        return MotionStep(self.kind, self.axis, - self.amount)
+        # Widen fixed-width integers before negation to avoid wraparound.
+        amount = int(self.amount) if isinstance(self.amount, Integral) else self.amount
+        return MotionStep(self.kind, self.axis, -amount)
 
     __strbits = {
         Kind.Rotation    : "Rot",

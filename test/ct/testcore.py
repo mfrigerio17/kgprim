@@ -5,6 +5,11 @@ independently, without resorting to numerical representations.
 '''
 
 import unittest, logging
+from decimal import Decimal
+from fractions import Fraction
+
+import numpy
+import sympy
 
 import kgprim.core    as primitives
 import kgprim.motions as motions
@@ -168,6 +173,37 @@ class SpatialVectorTests:
 class SymbolicBackendTests :
     '''Tests addressing specifically only the symbolic backend
     '''
+
+    def test_realCoefficients(self):
+        for value in (2, Fraction(1, 3), Decimal('0.25'), numpy.int64(5), numpy.float32(0.5)):
+            with self.subTest(value=value):
+                motion = MotionSequence([motions.translation(motions.Axis.X, value)])
+                pose = motions.PoseSpec(pose=pBA, motion=motion)
+                result = self.backend.asMatrix(toCoordinateTransform(pose))
+                self.assertEqual(result.mx[0, 3], sympy.sympify(value))
+                self.assertFalse(result.mx.free_symbols)
+
+    def test_inverseIntegerTranslation(self):
+        for value in (numpy.uint8(7), numpy.int64(-(2**63))):
+            with self.subTest(value=value):
+                motion = MotionSequence([motions.translation(motions.Axis.X, value)])
+                pose = motions.PoseSpec(pose=pBA, motion=motion)
+                inverse = toCoordinateTransform(pose, right_frame=frA)
+                self.assertEqual(self.backend.asMatrix(inverse).mx[0, 3], -int(value))
+
+    def test_integerRotation(self):
+        motion = MotionSequence([motions.rotation(motions.Axis.Z, 1)])
+        pose = motions.PoseSpec(pose=pBA, motion=motion)
+        result = self.backend.asMatrix(toCoordinateTransform(pose))
+        self.assertEqual(result.mx[0, 0], sympy.cos(1))
+
+    def test_rejectNonRealCoefficients(self):
+        for value in (True, 1j, "2"):
+            with self.subTest(value=value):
+                motion = MotionSequence([motions.translation(motions.Axis.X, value)])
+                pose = motions.PoseSpec(pose=pBA, motion=motion)
+                with self.assertRaisesRegex(RuntimeError, "Unknown type"):
+                    self.backend.asMatrix(toCoordinateTransform(pose))
 
     def test_freeSymbols(self):
         '''Check the consistency of the data structures holding the free symbols of a matrix.
